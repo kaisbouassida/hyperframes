@@ -238,6 +238,7 @@ jobs:
               - "packages/studio/vite.*.ts"
               - "packages/studio/public/**"
               - "packages/studio/tests/e2e/edit-accuracy/**"
+              - "packages/studio/tests/packByTime.mjs"
               - "packages/studio/tests/sealed-parity/manifest.json"
               - "scripts/ci/sealed-parity.mjs"
               - "packages/studio/tests/e2e/webmcp-host.mjs"
@@ -646,7 +647,9 @@ jobs:
           lfs: true
           fetch-depth: 0
       - uses: ./.github/actions/setup-test-workspace
-      - run: bun run --cwd packages/studio test --shard=${{ matrix.shard }}/3
+      # Shuffled, so a test that leans on another's leftovers fails. The seed is the run id: a rerun repeats it.
+      - name: Test, shuffled with seed ${{ github.run_id }}
+        run: bun run --cwd packages/studio test --shard=${{ matrix.shard }}/3 --sequence.shuffle --sequence.seed=${{ github.run_id }}
 
   sealed-parity:
     name: Sealed parity
@@ -786,6 +789,9 @@ jobs:
           chrome: "true"
           engine: "true"
           headless-shell: "true"
+      # A producer file reruns in its own lane, which starts the engine's pinned shell (flake-gate.mjs inProducerLane).
+      - if: steps.plan.outputs.any == 'true'
+        run: bash scripts/ci/install-pinned-headless-shell.sh
       - if: steps.plan.outputs.any == 'true'
         env:
           HYPERFRAMES_BROWSER_PATH: ${{ steps.workspace.outputs.chrome-path }}
