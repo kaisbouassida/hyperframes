@@ -7,6 +7,7 @@ import {
   type VideoEncoderSettings,
   isPageBusyOnly,
   isPageScriptBusyError,
+  shownFile,
 } from "@hyperframes/engine";
 // fallow-ignore-file unused-type circular-dependency code-duplication complexity
 /**
@@ -139,6 +140,8 @@ import {
   type MotionBlurOptions,
   type PageMotionBlurSummary,
   type ParallelCaptureHooks,
+  urlsIn,
+  withOwnerFiles,
 } from "@hyperframes/engine";
 import {
   referenceBackgroundResult,
@@ -252,7 +255,7 @@ import {
   type SegmentModes,
 } from "./render/segmentManifest.js";
 import { normalizeErrorMessage } from "../utils/errorMessage.js";
-import { formatCaptureFrameName } from "../utils/paths.js";
+import { formatCaptureFrameName, withProjectFile } from "../utils/paths.js";
 import { findRenderHdrAutoPromotionTrigger, resolveEffectiveHdrMode } from "./render/hdrMode.js";
 import {
   buildRenderPerfSummary,
@@ -933,6 +936,9 @@ export class RenderQualityError extends Error {
     } else if (warnings.length > 0 && warnings.every((w) => w.details?.retryable === false)) {
       this.code = "RENDER_BLOCKED";
     }
+    const urls = warnings.flatMap((warning) => warning.details?.sources ?? []).flatMap(urlsIn);
+    const pageUrl = urls.find((url) => /^http:\/\/(?:localhost|127\.0\.0\.1):/.test(url));
+    withOwnerFiles(this, urls, pageUrl ? new URL(pageUrl).origin : "");
   }
 }
 
@@ -3679,7 +3685,8 @@ async function executeRenderPipeline(input: {
     const entryFile = job.config.entryFile || "index.html";
     const htmlPath = join(projectDir, entryFile);
     if (!existsSync(htmlPath)) {
-      throw new Error(`Entry file not found: ${htmlPath}`);
+      const missing = new Error(`Entry file not found: ${shownFile(htmlPath)}`);
+      throw withProjectFile(missing, projectDir, htmlPath);
     }
     assertNotAborted();
 
@@ -4281,6 +4288,7 @@ async function executeRenderPipeline(input: {
           preHeadScripts: [VIRTUAL_TIME_SHIM],
           fps: job.config.fps,
           captureOverrides: cfg.captureOverrides,
+          fileNamesInErrors: cfg.fileNamesInErrors,
           allowOutsideProjectAssets: job.config.allowOutsideProjectAssets,
           includeOutsideScripts: job.config.includeOutsideScripts,
         });
